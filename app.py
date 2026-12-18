@@ -456,8 +456,6 @@ import streamlit as st
 import psycopg2
 import hashlib
 from datetime import date
-import qrcode
-from io import BytesIO
 
 st.set_page_config(page_title="CINECLUB", page_icon="🎬")
 
@@ -486,16 +484,6 @@ def execute(sql, params=()):
 
 def hash_password(password):
     return hashlib.sha256(password.encode()).hexdigest()
-def generate_qr(ticket_id, amount):
-    data = f"CINECLUB|Ticket:{ticket_id}|Amount:{amount} DH"
-
-    qr = qrcode.make(data)
-
-    image = BytesIO()
-    qr.save(image, format="PNG")
-    image.seek(0)
-
-    return image
 
 if "user" not in st.session_state:
     st.session_state.user = None
@@ -655,34 +643,30 @@ else:
                 if ticket[4] == "valide" and ticket[2] >= date.today():
 
                     if ticket[6] is None:
-                        if st.button("Payer par QR Code", key=f"payer_{ticket[0]}"):
-                            st.session_state.qr_ticket = ticket[0]
+                        mode = st.selectbox(
+                            "Mode de paiement",
+                            ["Carte bancaire (simulation)", "Espèces"],
+                            key=f"mode_{ticket[0]}"
+                        )
+
+                        if st.button("Payer", key=f"payer_{ticket[0]}"):
+                            execute("""
+                                INSERT INTO paiement
+                                (id_ticket, montant, mode_paiement,
+                                 date_paiement, statut)
+                                VALUES (%s, %s, %s, %s, %s)
+                            """, (
+                                ticket[0], ticket[5], mode,
+                                date.today(), "paye"
+                            ))
+
+                            st.success("Paiement effectué avec succès !")
                             st.rerun()
-
-                        if st.session_state.get("qr_ticket") == ticket[0]:
-                            st.write("**Scannez ce QR code avec votre téléphone :**")
-                            st.image(generate_qr(ticket[0], ticket[5]), width=220)
-                            st.info("Paiement de démonstration : le QR affiche les détails du ticket, sans transfert bancaire.")
-
-                            if st.button("Confirmer le paiement", key=f"confirm_{ticket[0]}"):
-                                execute("""
-                                    INSERT INTO paiement
-                                    (id_ticket, montant, mode_paiement,
-                                     date_paiement, statut)
-                                    VALUES (%s, %s, %s, %s, %s)
-                                """, (
-                                    ticket[0], ticket[5], "QR Code",
-                                    date.today(), "paye"
-                                ))
-
-                                del st.session_state.qr_ticket
-                                st.success("Paiement confirmé !")
-                                st.rerun()
-
                     else:
                         st.success("Paiement déjà effectué.")
 
-                    if st.button("Annuler réservation", key=f"annuler_{ticket[0]}"):
+                    if st.button("Annuler réservation",
+                                 key=f"annuler_{ticket[0]}"):
                         execute("""
                             UPDATE ticket
                             SET statut = 'annule'
@@ -694,6 +678,7 @@ else:
 
                 elif ticket[4] == "annule":
                     st.warning("Cette réservation est déjà annulée.")
+
                 else:
                     st.info("Cette réservation ne peut plus être annulée.")
 
