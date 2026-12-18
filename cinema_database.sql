@@ -1,5 +1,125 @@
+
 -- =====================================
--- INSERT DATA : CINECLUB
+-- DATABASE : CINECLUB
+-- CREATION DES TABLES
+-- =====================================
+
+DROP TABLE IF EXISTS remboursement;
+DROP TABLE IF EXISTS paiement;
+DROP TABLE IF EXISTS ticket;
+DROP TABLE IF EXISTS client;
+DROP TABLE IF EXISTS seance;
+DROP TABLE IF EXISTS film;
+DROP TABLE IF EXISTS siege;
+DROP TABLE IF EXISTS salle;
+DROP TABLE IF EXISTS tarif;
+DROP TABLE IF EXISTS genre;
+
+-- 1. GENRE
+CREATE TABLE genre (
+    id_genre SERIAL PRIMARY KEY,
+    libelle VARCHAR(50) NOT NULL UNIQUE
+);
+
+-- 2. SALLE
+CREATE TABLE salle (
+    id_salle SERIAL PRIMARY KEY,
+    nom VARCHAR(50) NOT NULL,
+    capacite INT NOT NULL CHECK (capacite > 0),
+    type VARCHAR(30)
+);
+
+-- 3. SIEGE
+CREATE TABLE siege (
+    id_siege SERIAL PRIMARY KEY,
+    id_salle INT NOT NULL REFERENCES salle(id_salle),
+    rangee VARCHAR(5) NOT NULL,
+    numero INT NOT NULL,
+    type VARCHAR(30),
+    UNIQUE (id_salle, rangee, numero)
+);
+
+-- 4. FILM
+CREATE TABLE film (
+    id_film SERIAL PRIMARY KEY,
+    titre VARCHAR(150) NOT NULL,
+    duree INT NOT NULL CHECK (duree > 0),
+    annee INT,
+    realisateur VARCHAR(100),
+    synopsis TEXT,
+    age_min INT DEFAULT 0,
+    id_genre INT REFERENCES genre(id_genre)
+);
+
+-- 5. SEANCE
+CREATE TABLE seance (
+    id_seance SERIAL PRIMARY KEY,
+    id_film INT NOT NULL REFERENCES film(id_film),
+    id_salle INT NOT NULL REFERENCES salle(id_salle),
+    date_seance DATE NOT NULL,
+    heure_seance TIME NOT NULL,
+    langue VARCHAR(30),
+    statut VARCHAR(20) DEFAULT 'programmee'
+);
+
+-- 6. CLIENT
+CREATE TABLE client (
+    id_client SERIAL PRIMARY KEY,
+    nom VARCHAR(50) NOT NULL,
+    prenom VARCHAR(50) NOT NULL,
+    email VARCHAR(100) NOT NULL UNIQUE,
+    mot_de_passe_hash TEXT NOT NULL,
+    telephone VARCHAR(20),
+    date_inscription DATE DEFAULT CURRENT_DATE,
+    role VARCHAR(20) DEFAULT 'client'
+);
+
+-- 7. TARIF
+CREATE TABLE tarif (
+    id_tarif SERIAL PRIMARY KEY,
+    libelle VARCHAR(50) NOT NULL,
+    prix NUMERIC(8,2) NOT NULL CHECK (prix >= 0)
+);
+
+-- 8. TICKET
+CREATE TABLE ticket (
+    id_ticket SERIAL PRIMARY KEY,
+    id_seance INT NOT NULL REFERENCES seance(id_seance),
+    id_siege INT NOT NULL REFERENCES siege(id_siege),
+    id_client INT NOT NULL REFERENCES client(id_client),
+    id_tarif INT NOT NULL REFERENCES tarif(id_tarif),
+    statut VARCHAR(20) DEFAULT 'en_attente',
+    date_reservation DATE DEFAULT CURRENT_DATE,
+    date_expiration DATE
+);
+
+-- Prevent double booking
+CREATE UNIQUE INDEX unique_ticket_actif
+ON ticket(id_seance, id_siege)
+WHERE statut IN ('en_attente', 'valide');
+
+-- 9. PAIEMENT
+CREATE TABLE paiement (
+    id_paiement SERIAL PRIMARY KEY,
+    id_ticket INT NOT NULL UNIQUE REFERENCES ticket(id_ticket),
+    montant NUMERIC(8,2) NOT NULL CHECK (montant >= 0),
+    mode_paiement VARCHAR(30),
+    date_paiement DATE DEFAULT CURRENT_DATE,
+    statut VARCHAR(20) DEFAULT 'effectue'
+);
+
+-- 10. REMBOURSEMENT
+CREATE TABLE remboursement (
+    id_remboursement SERIAL PRIMARY KEY,
+    id_ticket INT NOT NULL UNIQUE REFERENCES ticket(id_ticket),
+    montant NUMERIC(8,2) NOT NULL CHECK (montant >= 0),
+    date_remboursement DATE DEFAULT CURRENT_DATE,
+    motif VARCHAR(200)
+);
+
+-- =====================================
+-- DATABASE : CINECLUB
+-- INSERTION DES DONNEES
 -- =====================================
 
 -- 1. GENRES
@@ -13,7 +133,6 @@ INSERT INTO genre (libelle) VALUES
 ('Animation'),
 ('Thriller');
 
-
 -- 2. SALLES
 INSERT INTO salle (nom, capacite, type) VALUES
 ('Salle 1 - IMAX', 150, 'IMAX'),
@@ -21,91 +140,69 @@ INSERT INTO salle (nom, capacite, type) VALUES
 ('Salle 3 - Classic', 100, 'Standard'),
 ('Salle 4 - Family', 60, 'Standard');
 
-
 -- 3. SIEGES
-INSERT INTO siege (id_salle, rangee, numero, type) VALUES
-(1, 'A', 1, 'Standard'),
-(1, 'A', 2, 'Standard'),
-(1, 'A', 3, 'Standard'),
-(1, 'A', 4, 'Standard'),
-(2, 'A', 1, 'VIP'),
-(2, 'A', 2, 'VIP'),
-(2, 'A', 3, 'VIP'),
-(2, 'A', 4, 'VIP'),
-(3, 'A', 1, 'Standard'),
-(3, 'A', 2, 'Standard'),
-(3, 'A', 3, 'Standard'),
-(4, 'A', 1, 'Standard'),
-(4, 'A', 2, 'Standard');
-
+INSERT INTO siege (id_salle, rangee, numero, type)
+SELECT
+    s.id_salle,
+    CHR(65 + ((g.n - 1) / 10)::INT),
+    ((g.n - 1) % 10) + 1,
+    CASE
+        WHEN s.type = 'VIP' THEN 'VIP'
+        ELSE 'Standard'
+    END
+FROM salle s
+JOIN LATERAL GENERATE_SERIES(1, s.capacite) AS g(n)
+ON TRUE;
 
 -- 4. FILMS
-INSERT INTO film (titre, duree, annee, realisateur, synopsis, age_min, id_genre) VALUES
-('Inception', 148, 2010, 'Christopher Nolan', 'A thief enters peoples dreams to steal secrets.', 13, 5),
-('Titanic', 195, 1997, 'James Cameron', 'A love story aboard the famous Titanic ship.', 13, 6),
-('Interstellar', 169, 2014, 'Christopher Nolan', 'A team travels through space to find a new home for humanity.', 10, 5),
-('The Dark Knight', 152, 2008, 'Christopher Nolan', 'Batman fights the Joker to protect Gotham City.', 13, 1),
-('Coco', 105, 2017, 'Lee Unkrich', 'A young boy discovers the world of his ancestors.', 0, 7),
-('Joker', 122, 2019, 'Todd Phillips', 'The story of Arthur Fleck and his transformation.', 17, 3),
-('Parasite', 132, 2019, 'Bong Joon-ho', 'A poor family becomes involved with a wealthy family.', 17, 8),
-('Avatar', 162, 2009, 'James Cameron', 'A human explores the extraordinary world of Pandora.', 13, 5);
+INSERT INTO film
+(titre, duree, annee, realisateur, synopsis, age_min, id_genre)
+VALUES
+('Inception', 148, 2010, 'Christopher Nolan',
+'A thief enters peoples dreams to steal secrets.', 13, 5),
 
+('Titanic', 195, 1997, 'James Cameron',
+'A love story aboard the famous Titanic ship.', 13, 6),
+
+('Interstellar', 169, 2014, 'Christopher Nolan',
+'A team travels through space to find a new home for humanity.', 10, 5),
+
+('The Dark Knight', 152, 2008, 'Christopher Nolan',
+'Batman fights the Joker to protect Gotham City.', 13, 1),
+
+('Coco', 105, 2017, 'Lee Unkrich',
+'A young boy discovers the world of his ancestors.', 0, 7),
+
+('Joker', 122, 2019, 'Todd Phillips',
+'The story of Arthur Fleck and his transformation.', 17, 3),
+
+('Parasite', 132, 2019, 'Bong Joon-ho',
+'A poor family becomes involved with a wealthy family.', 17, 8),
+
+('Avatar', 162, 2009, 'James Cameron',
+'A human explores the extraordinary world of Pandora.', 13, 5);
 
 -- 5. SEANCES
-INSERT INTO seance (id_film, id_salle, date_seance, heure_seance, langue, statut) VALUES
-(1, 1, '2026-12-05', '14:00:00', 'Francais', 'programmee'),
-(2, 2, '2026-12-05', '17:00:00', 'Francais', 'programmee'),
-(3, 1, '2026-12-05', '20:00:00', 'Anglais', 'programmee'),
-(4, 3, '2026-12-06', '15:00:00', 'Francais', 'programmee'),
-(5, 4, '2026-12-06', '11:00:00', 'Francais', 'programmee'),
-(6, 2, '2026-12-06', '20:00:00', 'Anglais', 'programmee'),
-(7, 3, '2026-12-07', '18:00:00', 'Francais', 'programmee'),
-(8, 1, '2026-12-07', '21:00:00', 'Francais', 'programmee');
+INSERT INTO seance
+(id_film, id_salle, date_seance, heure_seance, langue, statut)
+VALUES
+(1, 1, '2026-12-20', '14:00', 'Francais', 'programmee'),
+(2, 2, '2026-12-20', '17:00', 'Francais', 'programmee'),
+(3, 1, '2026-12-20', '20:00', 'Anglais', 'programmee'),
+(4, 3, '2026-12-21', '15:00', 'Francais', 'programmee'),
+(5, 4, '2026-12-21', '11:00', 'Francais', 'programmee'),
+(6, 2, '2026-12-21', '20:00', 'Anglais', 'programmee'),
+(7, 3, '2026-12-22', '18:00', 'Francais', 'programmee'),
+(8, 1, '2026-12-22', '21:00', 'Francais', 'programmee');
 
-
--- 6. CLIENTS
-INSERT INTO client (nom, prenom, email, mot_de_passe, telephone, date_inscription) VALUES
-('Alaoui', 'Yasmine', 'yasmine@gmail.com', 'demo123', '0612345678', '2026-12-01'),
-('Benali', 'Adam', 'adam@gmail.com', 'demo123', '0623456789', '2026-12-01'),
-('El Amrani', 'Sara', 'sara@gmail.com', 'demo123', '0634567890', '2026-12-01'),
-('Tazi', 'Mehdi', 'mehdi@gmail.com', 'demo123', '0645678901', '2026-12-01'),
-('Bennani', 'Salma', 'salma@gmail.com', 'demo123', '0656789012', '2026-12-01'),
-('Fassi', 'Omar', 'omar@gmail.com', 'demo123', '0667890123', '2026-12-01');
-
-
--- 7. TARIFS
+-- 6. TARIFS
 INSERT INTO tarif (libelle, prix) VALUES
 ('Tarif normal', 20.00),
 ('Tarif etudiant', 15.00),
 ('Tarif enfant', 12.00);
 
-
--- 8. TICKETS
-INSERT INTO ticket (id_seance, id_siege, id_client, id_tarif, statut, date_reservation) VALUES
-(1, 1, 1, 1, 'valide', '2026-12-02'),
-(2, 6, 2, 2, 'valide', '2026-12-02'),
-(3, 2, 3, 1, 'valide', '2026-12-02'),
-(4, 9, 4, 1, 'valide', '2026-12-02'),
-(5, 12, 5, 3, 'valide', '2026-12-02'),
-(6, 7, 6, 1, 'rembourse', '2026-12-02'),
-(7, 10, 1, 2, 'en_attente', '2026-12-02');
-
-
--- 9. PAIEMENTS
-INSERT INTO paiement (id_ticket, montant, mode_paiement, date_paiement, statut) VALUES
-(1, 20.00, 'Carte bancaire', '2026-12-02', 'effectue'),
-(2, 15.00, 'Carte bancaire', '2026-12-02', 'effectue'),
-(3, 20.00, 'PayPal', '2026-12-02', 'effectue'),
-(4, 20.00, 'Carte bancaire', '2026-12-02', 'effectue'),
-(5, 12.00, 'Especes', '2026-12-02', 'effectue'),
-(6, 20.00, 'Carte bancaire', '2026-12-02', 'rembourse');
-
-
--- 10. REMBOURSEMENTS
-INSERT INTO remboursement (id_ticket, montant, date_remboursement, motif) VALUES
-(6, 20.00, '2026-12-02', 'Annulation de la reservation par le client');
-
-
 -- =====================================
--- END OF DATA
+-- CLIENTS, TICKETS, PAIEMENTS AND
+-- REMBOURSEMENTS ARE EMPTY INITIALLY.
+-- Clients will register through Streamlit.
 -- =====================================
