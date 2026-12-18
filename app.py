@@ -8,7 +8,7 @@ if "user" not in st.session_state:
 
 # online reservation not paid after 10 minutes -> cancelled
 execute("""
-    UPDATE ticket SET statut='annule'
+    UPDATE public.ticket SET statut='annule'
     WHERE statut='en_attente' AND date_expiration <= CURRENT_TIMESTAMP
 """)
 
