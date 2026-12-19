@@ -40,7 +40,7 @@ for tid, titre, jour, heure, statut, prix, paye, expiration in tickets:
         col1.write(f"📅 {jour}")
         col2.write(f"🕒 {heure}")
         col3.write(f"💰 {prix} DH")
-        st.write(f"Ticket N° {tid} - {STATUTS[statut]}")
+        st.write(f"Ticket N° {tid} - {STATUTS.get(statut, statut)}")
 
         if statut in ("en_attente", "valide") and jour >= date.today():
 
