@@ -4,8 +4,10 @@ from io import BytesIO
 from datetime import date
 from database import read, execute
 
-st.title("🎟️ Mes tickets")
+st.title("🧾 Mes tickets")
 uid = st.session_state.user[0]
+
+STATUTS = {"en_attente": "🟡 En attente", "valide": "🟢 Valide", "annule": "🔴 Annulé"}
 
 
 def generate_qr(ticket_id, amount):
@@ -31,51 +33,51 @@ if not tickets:
 
 for tid, titre, jour, heure, statut, prix, paye, expiration in tickets:
 
-    st.subheader(f"Ticket N° {tid}")
-    st.write("Film :", titre)
-    st.write("Date :", jour)
-    st.write("Heure :", heure)
-    st.write("Statut :", statut)
-    st.write("Prix :", prix, "DH")
+    with st.container(border=True):
 
-    if statut in ("en_attente", "valide") and jour >= date.today():
+        st.subheader(f"🎟️ {titre}")
+        col1, col2, col3 = st.columns(3)
+        col1.write(f"📅 {jour}")
+        col2.write(f"🕒 {heure}")
+        col3.write(f"💰 {prix} DH")
+        st.write(f"Ticket N° {tid} - {STATUTS[statut]}")
 
-        if paye:
-            st.success("Paiement déjà effectué.")
+        if statut in ("en_attente", "valide") and jour >= date.today():
 
-        elif expiration is None:
-            st.info("Payez à la caisse du cinéma.")
+            if paye:
+                st.success("Paiement déjà effectué.")
 
-        else:
-            st.warning(f"Payez avant {expiration:%H:%M}, sinon la réservation sera annulée.")
+            elif expiration is None:
+                st.info("Payez à la caisse du cinéma.")
 
-            if st.button("Payer par QR Code", key=f"payer_{tid}"):
-                st.session_state.qr_ticket = tid
-                st.rerun()
+            else:
+                st.warning(f"Payez avant {expiration:%H:%M}, sinon la réservation sera annulée.")
 
-            if st.session_state.get("qr_ticket") == tid:
-                st.write("Scannez ce QR code avec votre téléphone :")
-                st.image(generate_qr(tid, prix), width=220)
-                st.info("Paiement de démonstration, sans transfert bancaire.")
-
-                if st.button("Confirmer le paiement", key=f"confirm_{tid}"):
-                    execute("""
-                        UPDATE ticket SET statut='valide' WHERE id_ticket=%s;
-                        INSERT INTO paiement
-                        (id_ticket, montant, mode_paiement, date_paiement, statut)
-                        VALUES (%s, %s, 'QR Code', %s, 'paye')
-                    """, (tid, tid, prix, date.today()))
-                    del st.session_state.qr_ticket
-                    st.success("Paiement confirmé !")
+                if st.button("Payer par QR Code", key=f"payer_{tid}"):
+                    st.session_state.qr_ticket = tid
                     st.rerun()
 
-        if st.button("Annuler réservation", key=f"annuler_{tid}"):
-            execute("UPDATE ticket SET statut='annule' WHERE id_ticket=%s AND id_client=%s",
-                    (tid, uid))
-            st.success("Réservation annulée.")
-            st.rerun()
+                if st.session_state.get("qr_ticket") == tid:
+                    st.write("Scannez ce QR code avec votre téléphone :")
+                    st.image(generate_qr(tid, prix), width=220)
+                    st.info("Paiement de démonstration, sans transfert bancaire.")
 
-    else:
-        st.info("Cette réservation ne peut plus être annulée.")
+                    if st.button("Confirmer le paiement", key=f"confirm_{tid}"):
+                        execute("""
+                            UPDATE ticket SET statut='valide' WHERE id_ticket=%s;
+                            INSERT INTO paiement
+                            (id_ticket, montant, mode_paiement, date_paiement, statut)
+                            VALUES (%s, %s, 'QR Code', %s, 'paye')
+                        """, (tid, tid, prix, date.today()))
+                        del st.session_state.qr_ticket
+                        st.success("Paiement confirmé !")
+                        st.rerun()
 
-    st.divider()
+            if st.button("Annuler réservation", key=f"annuler_{tid}"):
+                execute("UPDATE ticket SET statut='annule' WHERE id_ticket=%s AND id_client=%s",
+                        (tid, uid))
+                st.success("Réservation annulée.")
+                st.rerun()
+
+        else:
+            st.info("Cette réservation ne peut plus être annulée.")

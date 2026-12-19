@@ -33,12 +33,15 @@ if not sieges:
     st.warning("Aucun siège disponible.")
     st.stop()
 
-seats = {f"{s[1]}-{s[2]}": s[0] for s in sieges}
-seat = st.selectbox("Siège", list(seats))
-tarif = st.selectbox("Tarif", list(td))
-mode = st.radio("Paiement", ["En ligne", "Espèces"])
+st.caption(f"{len(sieges)} places libres")
 
-if st.button("Réserver"):
+seats = {f"{s[1]}-{s[2]}": s[0] for s in sieges}
+col1, col2 = st.columns(2)
+seat = col1.selectbox("Siège", list(seats))
+tarif = col2.selectbox("Tarif", list(td))
+mode = st.radio("Paiement", ["En ligne", "Espèces"], horizontal=True)
+
+if st.button("Réserver", type="primary"):
     en_ligne = mode == "En ligne"
 
     # online: expires in 10 minutes / cash: no expiration (pay at the cashier)

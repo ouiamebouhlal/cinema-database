@@ -1,13 +1,31 @@
 import streamlit as st
 from database import read, execute, hash_password
 
-st.title("🎬 CINECLUB")
 st.subheader("Bienvenue !")
 
-page = st.radio("Choisissez une option", ["Connexion", "Inscription"], horizontal=True)
+tab1, tab2 = st.tabs(["🔑 Connexion", "📝 Inscription"])
+
+# CONNEXION
+with tab1:
+    with st.form("login"):
+        email = st.text_input("Email")
+        password = st.text_input("Mot de passe", type="password")
+        submit = st.form_submit_button("Se connecter")
+
+    if submit:
+        user = read("""
+            SELECT id_client, nom, prenom, email, mot_de_passe_hash, role
+            FROM client WHERE email=%s
+        """, (email,))
+
+        if user and user[0][4] == hash_password(password):
+            st.session_state.user = user[0]
+            st.rerun()
+        else:
+            st.error("Email ou mot de passe incorrect.")
 
 # INSCRIPTION
-if page == "Inscription":
+with tab2:
     with st.form("register"):
         nom = st.text_input("Nom")
         prenom = st.text_input("Prénom")
@@ -27,22 +45,3 @@ if page == "Inscription":
                 VALUES (%s, %s, %s, %s, %s)
             """, (nom, prenom, email, telephone, hash_password(password)))
             st.success("Compte créé ! Connectez-vous.")
-
-# CONNEXION
-else:
-    with st.form("login"):
-        email = st.text_input("Email")
-        password = st.text_input("Mot de passe", type="password")
-        submit = st.form_submit_button("Se connecter")
-
-    if submit:
-        user = read("""
-            SELECT id_client, nom, prenom, email, mot_de_passe_hash, role
-            FROM client WHERE email=%s
-        """, (email,))
-
-        if user and user[0][4] == hash_password(password):
-            st.session_state.user = user[0]
-            st.rerun()
-        else:
-            st.error("Email ou mot de passe incorrect.")
