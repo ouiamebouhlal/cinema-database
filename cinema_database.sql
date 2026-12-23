@@ -111,3 +111,30 @@ CREATE TABLE remboursement (
     date_remboursement DATE DEFAULT CURRENT_DATE,
     motif VARCHAR(200)
 );
+-- 1. GENRES
+INSERT INTO genre (libelle) VALUES
+('Action'), ('Comedie'), ('Drame'), ('Horreur'),
+('Science-fiction'), ('Romance'), ('Animation'), ('Thriller');
+
+-- 2. SALLES
+INSERT INTO salle (nom, capacite, type) VALUES
+('Salle 1 - IMAX', 150, 'IMAX'),
+('Salle 2 - Gold', 80, 'VIP'),
+('Salle 3 - Classic', 100, 'Standard'),
+('Salle 4 - Family', 60, 'Standard');
+
+-- 3. SIEGES (created automatically, rows of 10)
+INSERT INTO siege (id_salle, rangee, numero, type)
+SELECT
+    s.id_salle,
+    CHR(65 + ((g.n - 1) / 10)::INT),
+    ((g.n - 1) % 10) + 1,
+    CASE WHEN s.type = 'VIP' THEN 'VIP' ELSE 'Standard' END
+FROM salle s
+JOIN LATERAL GENERATE_SERIES(1, s.capacite) AS g(n) ON TRUE;
+
+-- 4. TARIFS
+INSERT INTO tarif (libelle, prix) VALUES
+('Tarif normal', 20.00),
+('Tarif etudiant', 15.00),
+('Tarif enfant', 12.00);
