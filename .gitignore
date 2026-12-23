@@ -1,4 +1,3 @@
 .streamlit/secrets.toml
+cinema_backup.sql
 __pycache__/
-.venv/
-venv/cinema_backup.sql

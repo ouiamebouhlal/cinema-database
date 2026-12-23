@@ -1,26 +1,23 @@
 import streamlit as st
 from database import read, table
 
+st.title("Tableau de bord")
+
 
 def count(sql):
     return read(sql)[0][0]
 
 
-st.title("📊 Tableau de bord")
-
-col1, col2, col3 = st.columns(3)
-col1.metric("🎬 Films", count("SELECT COUNT(*) FROM film"))
-col2.metric("👥 Clients", count("SELECT COUNT(*) FROM client WHERE role = 'client'"))
-col3.metric("🎟️ Réservations", count("SELECT COUNT(*) FROM ticket"))
+st.metric("Films", count("SELECT COUNT(*) FROM film"))
+st.metric("Clients", count("SELECT COUNT(*) FROM client WHERE role='client'"))
+st.metric("Réservations", count("SELECT COUNT(*) FROM ticket"))
+st.metric("Paiements", count("SELECT COUNT(*) FROM paiement"))
 
 ca = count("""
     SELECT COALESCE((SELECT SUM(montant) FROM paiement), 0)
          - COALESCE((SELECT SUM(montant) FROM remboursement), 0)
 """)
-
-col4, col5 = st.columns(2)
-col4.metric("💳 Paiements", count("SELECT COUNT(*) FROM paiement"))
-col5.metric("💰 Chiffre d'affaires", f"{ca} DH")
+st.metric("Chiffre d'affaires", f"{ca} DH")
 
 st.subheader("Dernières réservations")
 st.dataframe(table("""

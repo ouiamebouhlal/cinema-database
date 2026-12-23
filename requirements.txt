@@ -3,3 +3,4 @@ psycopg2-binary
 qrcode[pil]
 pillow
 supabase
+pandas

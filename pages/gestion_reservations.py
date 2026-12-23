@@ -1,12 +1,13 @@
+import psycopg2
 import streamlit as st
 from database import read, table, execute
 
-st.title("🎟️ Gestion des réservations")
+st.title("Gestion des réservations")
 
-tab1, tab2 = st.tabs(["📋 Liste", "✏️ Modifier le statut"])
+tab1, tab2 = st.tabs(["Liste", "Modifier le statut"])
 
 with tab1:
-    reservations = table("""
+    st.dataframe(table("""
         SELECT t.id_ticket, c.nom, c.prenom, f.titre AS film, s.date_seance,
                s.heure_seance, si.rangee, si.numero, ta.prix, t.statut
         FROM ticket t
@@ -16,23 +17,19 @@ with tab1:
         JOIN siege si ON t.id_siege = si.id_siege
         JOIN tarif ta ON t.id_tarif = ta.id_tarif
         ORDER BY t.id_ticket DESC
-    """)
-    if reservations.empty:
-        st.info("Aucune réservation enregistrée.")
-    else:
-        st.dataframe(reservations, hide_index=True)
+    """), hide_index=True)
 
 with tab2:
-    tickets = read("SELECT id_ticket, statut FROM ticket ORDER BY id_ticket")
+    choix = {f"Ticket {i} - {s}": i
+             for i, s in read("SELECT id_ticket, statut FROM ticket ORDER BY id_ticket")}
+    ticket = st.selectbox("Ticket", list(choix))
+    statut = st.selectbox("Nouveau statut", ["en_attente", "valide", "annule"])
 
-    if not tickets:
-        st.info("Aucun ticket à modifier.")
-    else:
-        choix = {f"Ticket {t[0]} - {t[1]}": t[0] for t in tickets}
-        ticket = st.selectbox("Choisir un ticket", list(choix))
-        statut = st.selectbox("Nouveau statut", ["en_attente", "valide", "annule"])
-
-        if st.button("Modifier"):
-            execute("UPDATE ticket SET statut = %s WHERE id_ticket = %s", (statut, choix[ticket]))
-            st.success("Statut modifié !")
+    if st.button("Modifier") and ticket:
+        try:
+            # remove the expiry so app.py does not cancel it again
+            execute("UPDATE ticket SET statut=%s, date_expiration=NULL WHERE id_ticket=%s",
+                    (statut, choix[ticket]))
             st.rerun()
+        except psycopg2.IntegrityError:
+            st.error("Siège déjà pris par un autre ticket.")

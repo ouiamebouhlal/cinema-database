@@ -1,24 +1,16 @@
-import streamlit as st
-import qrcode
 from io import BytesIO
-from datetime import date
+
+import qrcode
+import streamlit as st
 from database import read, execute
 
-st.title("🧾 Mes tickets")
+st.title("Mes tickets")
 uid = st.session_state.user[0]
 
-STATUTS = {"en_attente": "🟡 En attente", "valide": "🟢 Valide", "annule": "🔴 Annulé"}
-
-
-def generate_qr(ticket_id, amount):
-    image = BytesIO()
-    qrcode.make(f"CINECLUB|Ticket:{ticket_id}|Amount:{amount} DH").save(image, format="PNG")
-    return image.getvalue()
-
-
 tickets = read("""
-    SELECT t.id_ticket, f.titre, s.date_seance, s.heure_seance,
-           t.statut, ta.prix, p.id_paiement, t.date_expiration
+    SELECT t.id_ticket, f.titre, s.date_seance, s.heure_seance, t.statut,
+           ta.prix, p.id_paiement, t.date_expiration,
+           s.date_seance >= CURRENT_DATE
     FROM ticket t
     JOIN seance s ON t.id_seance = s.id_seance
     JOIN film f ON s.id_film = f.id_film
@@ -29,55 +21,42 @@ tickets = read("""
 """, (uid,))
 
 if not tickets:
-    st.info("Vous n'avez aucune réservation.")
+    st.info("Aucune réservation.")
 
-for tid, titre, jour, heure, statut, prix, paye, expiration in tickets:
+for tid, titre, jour, heure, statut, prix, paye, expiration, actif in tickets:
+    st.subheader(titre)
+    st.write(f"Ticket {tid} | {jour} {heure:%H:%M} | {prix} DH | {statut}")
 
-    with st.container(border=True):
+    if not actif:
+        continue
 
-        st.subheader(f"🎟️ {titre}")
-        col1, col2, col3 = st.columns(3)
-        col1.write(f"📅 {jour}")
-        col2.write(f"🕒 {heure}")
-        col3.write(f"💰 {prix} DH")
-        st.write(f"Ticket N° {tid} - {STATUTS.get(statut, statut)}")
+    if paye:
+        st.success("Payé.")
+    elif expiration is None:
+        st.info("Payez à la caisse.")
+    else:
+        st.warning(f"Payez avant {expiration:%H:%M}.")
+        if st.button("Payer par QR Code", key=f"payer{tid}"):
+            st.session_state.qr = tid
 
-        if statut in ("en_attente", "valide") and jour >= date.today():
+        if st.session_state.get("qr") == tid:
+            image = BytesIO()
+            qrcode.make(f"CINECLUB|Ticket:{tid}|{prix} DH").save(image, format="PNG")
+            st.image(image.getvalue(), width=220)
+            st.caption("Paiement de démonstration.")
 
-            if paye:
-                st.success("Paiement déjà effectué.")
-
-            elif expiration is None:
-                st.info("Payez à la caisse du cinéma.")
-
-            else:
-                st.warning(f"Payez avant {expiration:%H:%M}, sinon la réservation sera annulée.")
-
-                if st.button("Payer par QR Code", key=f"payer_{tid}"):
-                    st.session_state.qr_ticket = tid
-                    st.rerun()
-
-                if st.session_state.get("qr_ticket") == tid:
-                    st.write("Scannez ce QR code avec votre téléphone :")
-                    st.image(generate_qr(tid, prix), width=220)
-                    st.info("Paiement de démonstration, sans transfert bancaire.")
-
-                    if st.button("Confirmer le paiement", key=f"confirm_{tid}"):
-                        execute("""
-                            UPDATE ticket SET statut='valide' WHERE id_ticket=%s;
-                            INSERT INTO paiement
-                            (id_ticket, montant, mode_paiement, date_paiement, statut)
-                            VALUES (%s, %s, 'QR Code', %s, 'paye')
-                        """, (tid, tid, prix, date.today()))
-                        del st.session_state.qr_ticket
-                        st.success("Paiement confirmé !")
-                        st.rerun()
-
-            if st.button("Annuler réservation", key=f"annuler_{tid}"):
-                execute("UPDATE ticket SET statut='annule' WHERE id_ticket=%s AND id_client=%s",
-                        (tid, uid))
-                st.success("Réservation annulée.")
+            if st.button("Confirmer le paiement", key=f"ok{tid}"):
+                execute("""
+                    WITH t AS (
+                        UPDATE ticket SET statut='valide'
+                        WHERE id_ticket=%s AND statut='en_attente'
+                        RETURNING id_ticket
+                    )
+                    INSERT INTO paiement (id_ticket, montant, mode_paiement)
+                    SELECT id_ticket, %s, 'QR Code' FROM t
+                """, (tid, prix))
                 st.rerun()
 
-        else:
-            st.info("Cette réservation ne peut plus être annulée.")
+    if st.button("Annuler", key=f"annuler{tid}"):
+        execute("UPDATE ticket SET statut='annule' WHERE id_ticket=%s", (tid,))
+        st.rerun()
