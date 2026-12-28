@@ -13,8 +13,8 @@ def upload_poster(file):
         name = f"{uuid.uuid4()}.{file.name.split('.')[-1]}"
         bucket.upload(name, file.getvalue(), {"content-type": file.type})
         return bucket.get_public_url(name)
-    except Exception:
-        st.error("Envoi de l'affiche impossible.")
+    except Exception as e:
+        st.error(f"Envoi de l'affiche impossible : {e}")
 
 
 st.title("Gestion des films")
