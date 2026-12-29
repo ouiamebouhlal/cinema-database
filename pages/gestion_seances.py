@@ -16,6 +16,8 @@ with tab1:
         JOIN salle sa ON se.id_salle = sa.id_salle
         ORDER BY se.date_seance DESC, se.heure_seance DESC
     """), hide_index=True)
+    films = {f"{i} - {t}": i for i, t in read("SELECT id_film, titre FROM film")}
+    salles = {n: i for i, n in read("SELECT id_salle, nom FROM salle")}
 
 with tab2, st.form("seance"):
     film = st.selectbox("Film", list(films))
