@@ -3,7 +3,7 @@ from database import read, table, execute
 
 st.title("Gestion des séances")
 
-tab1, tab2 = st.tabs(["Liste", "Ajouter"])
+tab1, tab2, tab3 = st.tabs(["Liste", "Ajouter", "Supprimer"])
 
 with tab1:
     st.dataframe(table("""
@@ -34,3 +34,21 @@ with tab2, st.form("seance"):
                 VALUES (%s, %s, %s, %s, %s)
             """, (films[film], salles[salle], jour, heure, langue))
             st.rerun()
+with tab3:
+    passees = """SELECT id_seance FROM seance
+                 WHERE date_seance + heure_seance
+                       < CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Casablanca'"""
+    nombre = read(f"SELECT COUNT(*) FROM ({passees}) AS p")[0][0]
+
+    st.write(f"Séances passées : {nombre}")
+    st.warning("Supprime aussi leurs tickets, paiements et remboursements.")
+
+    if st.checkbox("Je confirme") and st.button("Supprimer les séances passées"):
+        tickets = f"SELECT id_ticket FROM ticket WHERE id_seance IN ({passees})"
+        execute(f"""
+            DELETE FROM remboursement WHERE id_ticket IN ({tickets});
+            DELETE FROM paiement WHERE id_ticket IN ({tickets});
+            DELETE FROM ticket WHERE id_seance IN ({passees});
+            DELETE FROM seance WHERE id_seance IN ({passees})
+        """)
+        st.rerun()
