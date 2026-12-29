@@ -35,20 +35,28 @@ with tab2, st.form("seance"):
             """, (films[film], salles[salle], jour, heure, langue))
             st.rerun()
 with tab3:
-    passees = """SELECT id_seance FROM seance
-                 WHERE date_seance + heure_seance
-                       < CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Casablanca'"""
-    nombre = read(f"SELECT COUNT(*) FROM ({passees}) AS p")[0][0]
-
-    st.write(f"Séances passées : {nombre}")
-    st.warning("Supprime aussi leurs tickets, paiements et remboursements.")
-
-    if st.checkbox("Je confirme") and st.button("Supprimer les séances passées"):
-        tickets = f"SELECT id_ticket FROM ticket WHERE id_seance IN ({passees})"
-        execute(f"""
-            DELETE FROM remboursement WHERE id_ticket IN ({tickets});
-            DELETE FROM paiement WHERE id_ticket IN ({tickets});
-            DELETE FROM ticket WHERE id_seance IN ({passees});
-            DELETE FROM seance WHERE id_seance IN ({passees})
+    seances = {
+        f"{i} - {t} - {d} - {h:%H:%M}": i
+        for i, t, d, h in read("""
+            SELECT s.id_seance, f.titre, s.date_seance, s.heure_seance
+            FROM seance s JOIN film f ON s.id_film = f.id_film
+            ORDER BY s.date_seance, s.heure_seance
         """)
-        st.rerun()
+    }
+
+    if not seances:
+        st.info("Aucune séance.")
+    else:
+        choix = st.selectbox("Séance", list(seances))
+        sid = seances[choix]
+        st.warning("Supprime aussi ses tickets, paiements et remboursements.")
+
+        if st.checkbox("Je confirme", key=f"conf{sid}") and st.button("Supprimer"):
+            tickets = "SELECT id_ticket FROM ticket WHERE id_seance = %s"
+            execute(f"""
+                DELETE FROM remboursement WHERE id_ticket IN ({tickets});
+                DELETE FROM paiement WHERE id_ticket IN ({tickets});
+                DELETE FROM ticket WHERE id_seance = %s;
+                DELETE FROM seance WHERE id_seance = %s
+            """, (sid,) * 4)
+            st.rerun()
