@@ -11,8 +11,13 @@ films = read("""
 if not films:
     st.info("Aucun film disponible.")
 
-for titre, duree, annee, genre, affiche in films:
-    if affiche:
-        st.image(affiche, width=200)
-    st.subheader(titre)
-    st.write(f"{duree} min | {annee} | {genre or '-'}")
+colonnes = st.columns(3)
+
+for i, (titre, duree, annee, genre, affiche) in enumerate(films):
+    with colonnes[i % 3]:
+        if affiche:
+            st.image(affiche)
+        st.subheader(titre)
+        st.write(f"{duree} min | {annee} | {genre or '-'}")
+        if st.button("Réserver", key=i):
+            st.switch_page("pages/reservation.py")
